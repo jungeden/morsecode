@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>morse code</title>
+    <style>
+      @import url(main.css);
+      body {
+        background: #111;
+      }
+    </style>
+  </head>
+  <body>
+    <div>
+      <button onclick="newQuestion()">Play Morse</button>
+
+      <input id="answer" placeholder="Type letter" />
+    </div>
+
+    <button onclick="checkAnswer()">Submit</button>
+  </body>
+  <script>
+    const TEXT_TO_MORSE = {
+      A: ".-",
+      B: "-...",
+      C: "-.-.",
+      D: "-..",
+      E: ".",
+      F: "..-.",
+      G: "--.",
+      H: "....",
+      I: "..",
+      J: ".---",
+      K: "-.-",
+      L: ".-..",
+      M: "--",
+      N: "-.",
+      O: "---",
+      P: ".--.",
+      Q: "--.-",
+      R: ".-.",
+      S: "...",
+      T: "-",
+      U: "..-",
+      V: "...-",
+      W: ".--",
+      X: "-..-",
+      Y: "-.--",
+      Z: "--..",
+    };
+
+    const unit = 120;
+
+    function sleep(ms) {
+      return new Promise((r) => setTimeout(r, ms));
+    }
+
+    async function playMorse(morse) {
+      for (const s of morse) {
+        if (s === ".") {
+          beep(unit);
+          await sleep(unit);
+        }
+
+        if (s === "-") {
+          beep(unit * 3);
+          await sleep(unit * 3);
+        }
+
+        await sleep(unit); // signal gap
+      }
+    }
+    function beep(duration) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+
+      osc.frequency.value = 600;
+      gain.gain.value = 0.2;
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      osc.start();
+
+      setTimeout(() => {
+        osc.stop();
+      }, duration);
+    }
+    function randomLetter() {
+      const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+      return letters[Math.floor(Math.random() * letters.length)];
+    }
+    let currentAnswer;
+
+    async function newQuestion() {
+      currentAnswer = randomLetter();
+
+      const morse = TEXT_TO_MORSE[currentAnswer];
+
+      await playMorse(morse);
+    }
+    function checkAnswer() {
+      const input = document.getElementById("answer").value.toUpperCase();
+
+      if (input === currentAnswer) {
+        alert("Correct!");
+      } else {
+        alert("Wrong! Answer: " + currentAnswer);
+      }
+    }
+  </script>
+</html>

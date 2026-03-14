@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <title>Morse Input Quiz</title>
+    <style>
+      body {
+        font-family: monospace;
+        background: #111;
+        color: white;
+        padding: 30px;
+      }
+      .panel {
+        background: #222;
+        padding: 20px;
+        margin-bottom: 20px;
+        border-radius: 10px;
+      }
+      button {
+        padding: 8px 14px;
+        margin: 5px;
+      }
+      .correct {
+        color: lime;
+      }
+      .wrong {
+        color: red;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Morse Input Quiz</h1>
+
+    <div class="panel" id="quizPanel">
+      <div>Question <span id="qIndex">1</span> / 10</div>
+      <h2 id="question">A</h2>
+      <div>
+        <div>Input Morse (Spacebar)</div>
+        <div>Current: <span id="currentMorse"></span></div>
+      </div>
+      <button onclick="submitAnswer()">Submit</button>
+    </div>
+
+    <div id="resultPanel" class="panel"></div>
+
+    <script>
+      // =====================
+      // Morse dictionary
+      // =====================
+      const TEXT_TO_MORSE = {
+        A: ".-",
+        B: "-...",
+        C: "-.-.",
+        D: "-..",
+        E: ".",
+        F: "..-.",
+        G: "--.",
+        H: "....",
+        I: "..",
+        J: ".---",
+        K: "-.-",
+        L: ".-..",
+        M: "--",
+        N: "-.",
+        O: "---",
+        P: ".--.",
+        Q: "--.-",
+        R: ".-.",
+        S: "...",
+        T: "-",
+        U: "..-",
+        V: "...-",
+        W: ".--",
+        X: "-..-",
+        Y: "-.--",
+        Z: "--..",
+      };
+      const letters = Object.keys(TEXT_TO_MORSE);
+
+      // =====================
+      // State
+      // =====================
+      let questions = [],
+        results = [],
+        wrongStats = {};
+      let index = 0;
+      let currentInput = "";
+      let pressStartTime = 0;
+      let lastKeyTime = 0;
+      const dotThreshold = 200; // ms
+      const letterGap = 500; // ms
+      const currentMorse = document.getElementById("currentMorse");
+      const questionElem = document.getElementById("question");
+      const qIndex = document.getElementById("qIndex");
+      const resultPanel = document.getElementById("resultPanel");
+
+      // =====================
+      // Audio beep
+      // =====================
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      let osc, gain;
+      function startBeep() {
+        osc = audioCtx.createOscillator();
+        gain = audioCtx.createGain();
+        osc.frequency.value = 600;
+        gain.gain.value = 0.2;
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+      }
+      function stopBeep() {
+        if (osc) osc.stop();
+      }
+
+      // =====================
+      // Morse → Text
+      // =====================
+      function morseToText(morse) {
+        return morse
+          .split(" ")
+          .map((m) => {
+            for (const [k, v] of Object.entries(TEXT_TO_MORSE)) {
+              if (v === m) return k;
+            }
+            return "?";
+          })
+          .join("");
+      }
+
+      // =====================
+      // Generate questions
+      // =====================
+      function generateQuestions() {
+        questions = [];
+        for (let i = 0; i < 10; i++) {
+          const q = letters[Math.floor(Math.random() * letters.length)];
+          questions.push(q);
+        }
+      }
+      function nextQuestion() {
+        if (index >= questions.length) {
+          showResult();
+          return;
+        }
+        const q = questions[index];
+        questionElem.textContent = q;
+        qIndex.textContent = index + 1;
+        currentInput = "";
+        currentMorse.textContent = "";
+        lastKeyTime = 0;
+      }
+
+      // =====================
+      // Key events for Morse input
+      // =====================
+      document.addEventListener("keydown", (e) => {
+        if (e.code === "Space" && pressStartTime === 0) {
+          e.preventDefault();
+          pressStartTime = Date.now();
+          startBeep();
+        }
+      });
+
+      document.addEventListener("keyup", (e) => {
+        if (e.code === "Space" && pressStartTime > 0) {
+          stopBeep();
+          const duration = Date.now() - pressStartTime;
+          pressStartTime = 0;
+          // dot or dash
+          if (duration < dotThreshold) currentInput += ".";
+          else currentInput += "-";
+          // letter gap
+          const now = Date.now();
+          if (lastKeyTime > 0 && now - lastKeyTime > letterGap) {
+            currentInput += " ";
+          }
+          lastKeyTime = now;
+          currentMorse.textContent = currentInput;
+        }
+      });
+
+      // =====================
+      // Submit answer
+      // =====================
+      function submitAnswer() {
+        const userText = morseToText(currentInput.trim());
+        const correctText = questions[index];
+        const ok = userText === correctText;
+        results.push({ question: correctText, user: userText, ok: ok });
+        if (!ok) wrongStats[correctText] = (wrongStats[correctText] || 0) + 1;
+        index++;
+        if (index >= questions.length) showResult();
+        else nextQuestion();
+        currentInput = "";
+        currentMorse.textContent = "";
+      }
+
+      // =====================
+      // Show results
+      // =====================
+      function showResult() {
+        quizPanel.classList.add("hidden");
+        let score = results.filter((r) => r.ok).length;
+        let html = `<h2>Score ${score} / ${results.length}</h2>`;
+        results.forEach((r, i) => {
+          html += `<div class="${r.ok ? "correct" : "wrong"}">
+      ${i + 1}. ${r.question} | Your: ${r.user || "-"} | Ans: ${r.question}
+    </div>`;
+        });
+        html += "<hr><h3>Wrong Statistics</h3>";
+        Object.entries(wrongStats)
+          .sort((a, b) => b[1] - a[1])
+          .forEach(([k, v]) => {
+            html += `<div>${k} : ${v}</div>`;
+          });
+        resultPanel.innerHTML = html;
+      }
+
+      // =====================
+      // Start quiz
+      // =====================
+      generateQuestions();
+      nextQuestion();
+      const quizPanel = document.getElementById("quizPanel");
+    </script>
+  </body>
+</html>

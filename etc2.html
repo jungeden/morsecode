@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Morse Trainer</title>
+    <style>
+      body {
+        font-family: monospace;
+        background: #111;
+        color: white;
+        padding: 30px;
+      }
+      .panel {
+        background: #222;
+        padding: 20px;
+        margin-bottom: 20px;
+        border-radius: 10px;
+      }
+      button {
+        padding: 8px 16px;
+        margin: 5px;
+        cursor: pointer;
+      }
+      input,
+      select {
+        padding: 8px;
+      }
+      .correct {
+        color: lime;
+      }
+      .wrong {
+        color: red;
+      }
+      .hidden {
+        display: none;
+      }
+      #alphabet {
+        display: grid;
+        grid-template-columns: repeat(6, 1fr);
+        gap: 8px;
+      }
+      #alphabet button {
+        padding: 10px;
+        font-size: 16px;
+        text-align: center;
+      }
+      #alphabet span {
+        display: block;
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Morse Code Trainer</h1>
+
+    <div class="panel">
+      <label for="difficulty">Difficulty</label>
+      <select id="difficulty">
+        <option value="easy">Easy</option>
+        <option value="normal" selected>Normal</option>
+        <option value="word">Word</option>
+      </select>
+
+      <label for="speed"> Speed</label>
+      <select id="speed">
+        <option value="60">Fast</option>
+        <option value="100" selected>Normal</option>
+        <option value="180">Slow</option>
+      </select>
+
+      <button id="start">Start Quiz</button>
+    </div>
+
+    <div id="quizPanel" class="panel hidden">
+      <button id="play">Play</button>
+      <button id="replay">Replay</button>
+      <div>Question <span id="qIndex"></span> / 10</div>
+      <input id="answer" placeholder="type answer" />
+      <button id="submit">Submit</button>
+    </div>
+
+    <div id="resultPanel" class="panel hidden"></div>
+
+    <div id="rankingPanel" class="panel"></div>
+    <div id="wrongStatsPanel" class="panel"></div>
+
+    <div class="panel">
+      <h2>Morse Alphabet</h2>
+      <div id="alphabet"></div>
+    </div>
+
+    <script>
+      const TEXT_TO_MORSE = {
+        A: ".-",
+        B: "-...",
+        C: "-.-.",
+        D: "-..",
+        E: ".",
+        F: "..-.",
+        G: "--.",
+        H: "....",
+        I: "..",
+        J: ".---",
+        K: "-.-",
+        L: ".-..",
+        M: "--",
+        N: "-.",
+        O: "---",
+        P: ".--.",
+        Q: "--.-",
+        R: ".-.",
+        S: "...",
+        T: "-",
+        U: "..-",
+        V: "...-",
+        W: ".--",
+        X: "-..-",
+        Y: "-.--",
+        Z: "--..",
+      };
+
+      const LEVELS = {
+        easy: ["E", "T", "A", "N", "I", "M"],
+        normal: Object.keys(TEXT_TO_MORSE),
+        word: ["SOS", "HELLO", "TEST", "CODE", "RADIO", "MORSE"],
+      };
+
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const difficulty = document.getElementById("difficulty");
+      const speed = document.getElementById("speed");
+      const start = document.getElementById("start");
+      const play = document.getElementById("play");
+      const replayBtn = document.getElementById("replay");
+      const quizPanel = document.getElementById("quizPanel");
+      const resultPanel = document.getElementById("resultPanel");
+      const rankingPanel = document.getElementById("rankingPanel");
+      const wrongStatsPanel = document.getElementById("wrongStatsPanel");
+      const qIndex = document.getElementById("qIndex");
+      const answer = document.getElementById("answer");
+      const submitBtn = document.getElementById("submit");
+
+      let questions = [],
+        currentIndex = 0,
+        results = [];
+      let currentQuestion = "",
+        currentMorse = "";
+
+      function beep(duration) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.frequency.value = 600;
+        gain.gain.value = 0.2;
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        setTimeout(() => osc.stop(), duration);
+      }
+
+      function sleep(ms) {
+        return new Promise((r) => setTimeout(r, ms));
+      }
+
+      async function playMorse(morse) {
+        const unit = Number(speed.value);
+        for (const s of morse) {
+          if (s === ".") {
+            beep(unit);
+            await sleep(unit);
+          }
+          if (s === "-") {
+            beep(unit * 3);
+            await sleep(unit * 3);
+          }
+          await sleep(unit);
+        }
+      }
+
+      async function playWord(word) {
+        for (const c of word) {
+          await playMorse(TEXT_TO_MORSE[c]);
+          await sleep(Number(speed.value) * 3);
+        }
+      }
+
+      function generateQuestions() {
+        const pool = LEVELS[difficulty.value];
+        questions = [];
+        for (let i = 0; i < 10; i++) {
+          questions.push(pool[Math.floor(Math.random() * pool.length)]);
+        }
+      }
+
+      function getMorseForQuestion(q) {
+        if (q.length === 1) return TEXT_TO_MORSE[q];
+        return q
+          .split("")
+          .map((c) => TEXT_TO_MORSE[c])
+          .join(" ");
+      }
+
+      async function startQuiz() {
+        generateQuestions();
+        results = [];
+        currentIndex = 0;
+        quizPanel.classList.remove("hidden");
+        resultPanel.classList.add("hidden");
+        nextQuestion();
+      }
+
+      async function nextQuestion() {
+        if (currentIndex >= 10) {
+          showResult();
+          return;
+        }
+        currentQuestion = questions[currentIndex];
+        currentMorse = getMorseForQuestion(currentQuestion);
+        qIndex.textContent = currentIndex + 1;
+        answer.value = "";
+        await replay();
+      }
+
+      async function replay() {
+        if (difficulty.value === "word") await playWord(currentQuestion);
+        else await playMorse(currentMorse);
+      }
+
+      function submitAnswer() {
+        const user = answer.value.toUpperCase().trim();
+        if (!user) return;
+        const correct = user === currentQuestion;
+        results.push({
+          question: currentQuestion,
+          user: user,
+          correct: correct,
+        });
+        if (!correct) updateWrongStats(currentQuestion, user);
+        currentIndex++;
+        nextQuestion();
+      }
+
+      // ========== 틀린 글자 저장/누적 ==========
+      function updateWrongStats(question, userAnswer) {
+        let stats = JSON.parse(localStorage.getItem("morse_wrong_stats")) || {};
+        if (!stats[question]) stats[question] = { total: 0, mistakes: {} };
+        stats[question].total += 1;
+        if (userAnswer)
+          stats[question].mistakes[userAnswer] =
+            (stats[question].mistakes[userAnswer] || 0) + 1;
+        localStorage.setItem("morse_wrong_stats", JSON.stringify(stats));
+      }
+
+      function renderWrongStats() {
+        let stats = JSON.parse(localStorage.getItem("morse_wrong_stats")) || {};
+        let sorted = Object.entries(stats).sort(
+          (a, b) => b[1].total - a[1].total,
+        );
+        let html = "<h2>Most Confused Letters/Words</h2>";
+        sorted.forEach(([question, data]) => {
+          let mostConfused = Object.entries(data.mistakes).sort(
+            (a, b) => b[1] - a[1],
+          )[0];
+          html += `<div>${question} : ${data.total} times ${mostConfused ? `(Most confused with: ${mostConfused[0]} ${mostConfused[1]} times)` : ""}</div>`;
+        });
+        wrongStatsPanel.innerHTML = html;
+      }
+
+      // ========== 랭킹 (난이도별 + 시도번호) ==========
+      function saveRanking(score) {
+        const level = difficulty.value;
+        let allRanking =
+          JSON.parse(localStorage.getItem("morse_rank_all")) || {};
+        if (!allRanking[level]) allRanking[level] = [];
+        const attemptId = allRanking[level].length + 1;
+        allRanking[level].push({
+          attemptId,
+          score,
+          date: new Date().toLocaleDateString(),
+          time: new Date().toLocaleTimeString(),
+        });
+        allRanking[level].sort((a, b) => b.score - a.score);
+        allRanking[level] = allRanking[level].slice(0, 10);
+        localStorage.setItem("morse_rank_all", JSON.stringify(allRanking));
+      }
+
+      function renderRanking() {
+        let allRanking =
+          JSON.parse(localStorage.getItem("morse_rank_all")) || {};
+        const level = difficulty.value;
+        const ranking = allRanking[level] || [];
+        let html = `<h2>${level.toUpperCase()} Ranking</h2>`;
+        ranking.forEach((r, i) => {
+          html += `<div>${i + 1}. Attempt #${r.attemptId} : ${r.score} pts (${r.date} ${r.time})</div>`;
+        });
+        rankingPanel.innerHTML = html;
+      }
+
+      function showResult() {
+        quizPanel.classList.add("hidden");
+        resultPanel.classList.remove("hidden");
+        let score = results.filter((r) => r.correct).length;
+        saveRanking(score);
+        let html = `<h2>Score ${score} / 10</h2>`;
+        results.forEach((r, i) => {
+          html += `<div class="${r.correct ? "correct" : "wrong"}">${i + 1}. Q:${r.question} | Your:${r.user || "-"} | Ans:${r.question}</div>`;
+        });
+        resultPanel.innerHTML = html;
+        renderRanking();
+        renderWrongStats();
+      }
+
+      // ========== 알파벳 버튼 생성 ==========
+      function createAlphabet() {
+        const container = document.getElementById("alphabet");
+        Object.keys(TEXT_TO_MORSE).forEach((letter) => {
+          const btn = document.createElement("button");
+          btn.innerHTML = `${letter}<span>${TEXT_TO_MORSE[letter]}</span>`;
+          btn.onclick = async () => {
+            await playMorse(TEXT_TO_MORSE[letter]);
+          };
+          container.appendChild(btn);
+        });
+      }
+
+      // ========== 이벤트 연결 ==========
+      start.onclick = startQuiz;
+      play.onclick = replay;
+      replayBtn.onclick = replay;
+      submitBtn.onclick = submitAnswer;
+      answer.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") submitAnswer();
+      });
+
+      createAlphabet();
+      renderRanking();
+      renderWrongStats();
+    </script>
+  </body>
+</html>

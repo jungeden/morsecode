@@ -1,0 +1,71 @@
+body {
+  font-family: monospace;
+  background: #111;
+  color: white;
+  padding: 30px;
+  line-height: 1.5;
+}
+
+h1 {
+  text-align: center;
+  margin-bottom: 20px;
+}
+
+.panel {
+  background: #222;
+  padding: 20px;
+  margin-bottom: 20px;
+  border-radius: 10px;
+}
+
+button {
+  padding: 8px 16px;
+  margin: 5px;
+  background: #444;
+  color: white;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #666;
+}
+
+input,
+select {
+  padding: 6px 10px;
+  border-radius: 5px;
+  border: none;
+  margin-left: 5px;
+}
+
+.correct {
+  color: lime;
+}
+
+.wrong {
+  color: red;
+}
+
+.hidden {
+  display: none;
+}
+
+#currentMorse,
+#previewText {
+  font-family: monospace;
+  background: #111;
+  color: #0f0;
+  padding: 4px 8px;
+  border-radius: 4px;
+  margin-left: 5px;
+}
+
+h3 {
+  margin-top: 20px;
+}
+
+div {
+  margin-top: 4px;
+}

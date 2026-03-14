@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Morse Trainer</title>
+
+    <style>
+      body {
+        font-family: monospace;
+        background: #111;
+        color: white;
+        padding: 40px;
+      }
+
+      h1 {
+        margin-bottom: 30px;
+      }
+
+      .panel {
+        background: #222;
+        padding: 20px;
+        border-radius: 10px;
+        margin-bottom: 20px;
+      }
+
+      button {
+        padding: 8px 16px;
+        margin: 5px;
+      }
+
+      input {
+        padding: 8px;
+        font-size: 16px;
+      }
+
+      .stats {
+        font-size: 18px;
+        margin-top: 10px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Morse Code Trainer</h1>
+
+    <div class="panel">
+      <button id="play">Play</button>
+      <button id="replay">Replay</button>
+
+      <label for="speed">Speed</label>
+      <select id="speed">
+        <option value="60">Fast</option>
+        <option value="100" selected>Normal</option>
+        <option value="180">Slow</option>
+      </select>
+    </div>
+
+    <div class="panel">
+      <input id="answer" placeholder="Type answer" />
+      <button id="submit">Submit</button>
+    </div>
+
+    <div class="panel stats">
+      <div>Score: <span id="score">0</span></div>
+      <div>Streak: <span id="streak">0</span></div>
+    </div>
+
+    <script>
+      /////////////////////////////
+      // Morse dictionary
+      /////////////////////////////
+
+      const TEXT_TO_MORSE = {
+        A: ".-",
+        B: "-...",
+        C: "-.-.",
+        D: "-..",
+        E: ".",
+        F: "..-.",
+        G: "--.",
+        H: "....",
+        I: "..",
+        J: ".---",
+        K: "-.-",
+        L: ".-..",
+        M: "--",
+        N: "-.",
+        O: "---",
+        P: ".--.",
+        Q: "--.-",
+        R: ".-.",
+        S: "...",
+        T: "-",
+        U: "..-",
+        V: "...-",
+        W: ".--",
+        X: "-..-",
+        Y: "-.--",
+        Z: "--..",
+      };
+
+      /////////////////////////////
+      // audio
+      /////////////////////////////
+
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+      function beep(duration) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
+        osc.frequency.value = 600;
+        gain.gain.value = 0.2;
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        osc.start();
+
+        setTimeout(() => {
+          osc.stop();
+        }, duration);
+      }
+
+      /////////////////////////////
+      // util
+      /////////////////////////////
+
+      function sleep(ms) {
+        return new Promise((r) => setTimeout(r, ms));
+      }
+
+      /////////////////////////////
+      // morse playback
+      /////////////////////////////
+
+      async function playMorse(morse) {
+        const unit = Number(speed.value);
+
+        for (const s of morse) {
+          if (s === ".") {
+            beep(unit);
+            await sleep(unit);
+          }
+
+          if (s === "-") {
+            beep(unit * 3);
+            await sleep(unit * 3);
+          }
+
+          await sleep(unit);
+        }
+      }
+
+      /////////////////////////////
+      // question system
+      /////////////////////////////
+
+      let currentAnswer = "";
+      let currentMorse = "";
+
+      function randomLetter() {
+        const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+        return letters[Math.floor(Math.random() * letters.length)];
+      }
+
+      async function newQuestion() {
+        currentAnswer = randomLetter();
+
+        currentMorse = TEXT_TO_MORSE[currentAnswer];
+
+        await playMorse(currentMorse);
+      }
+
+      async function replay() {
+        if (currentMorse) {
+          await playMorse(currentMorse);
+        }
+      }
+
+      /////////////////////////////
+      // scoring
+      /////////////////////////////
+
+      let score = 0;
+      let streak = 0;
+
+      function updateStats() {
+        scoreEl.textContent = score;
+        streakEl.textContent = streak;
+      }
+
+      function checkAnswer() {
+        const value = answer.value.toUpperCase().trim();
+
+        if (!value) return;
+
+        if (value === currentAnswer) {
+          score++;
+          streak++;
+
+          alert("Correct!");
+        } else {
+          streak = 0;
+
+          alert("Wrong! Answer: " + currentAnswer);
+        }
+
+        answer.value = "";
+
+        updateStats();
+
+        newQuestion();
+      }
+
+      /////////////////////////////
+      // UI
+      /////////////////////////////
+
+      const playBtn = document.getElementById("play");
+      const replayBtn = document.getElementById("replay");
+      const submitBtn = document.getElementById("submit");
+
+      const answer = document.getElementById("answer");
+
+      const scoreEl = document.getElementById("score");
+      const streakEl = document.getElementById("streak");
+
+      const speed = document.getElementById("speed");
+
+      playBtn.onclick = () => {
+        newQuestion();
+      };
+
+      replayBtn.onclick = () => {
+        replay();
+      };
+
+      submitBtn.onclick = () => {
+        checkAnswer();
+      };
+
+      answer.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          checkAnswer();
+        }
+      });
+
+      updateStats();
+    </script>
+  </body>
+</html>

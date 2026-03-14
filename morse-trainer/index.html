@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Morse Code Listening</title>
+    <link rel="stylesheet" href="../style.css" />
+    <script src="../common/morse-data.js"></script>
+    <script src="../common/common-functions.js"></script>
+  </head>
+  <body>
+    <h1>Morse Code Listening</h1>
+    <div class="panel" id="quizPanel">
+      <label
+        >Difficulty:
+        <select id="difficulty">
+          <option value="easy">Easy</option>
+          <option value="normal">Normal</option>
+          <option value="word">Word</option>
+        </select></label
+      >
+      <button id="startBtn">Start Quiz</button>
+    </div>
+    <div class="panel hidden" id="questionPanel">
+      <div>Question <span id="qIndex"></span>/10</div>
+      <button id="playBtn">Play Morse</button>
+      <input id="answer" placeholder="Type answer" />
+      <button id="submitBtn">Submit</button>
+    </div>
+    <div class="panel" id="resultPanel"></div>
+    <div class="panel" id="rankingPanel"></div>
+    <div class="panel" id="wrongStatsPanel"></div>
+    <script src="script.js"></script>
+  </body>
+</html>

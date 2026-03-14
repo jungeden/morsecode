@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>morse code</title>
+    <style>
+      @import url(main.css);
+    </style>
+  </head>
+  <body>
+    test 테스트
+  <h2>Press SPACE for Morse Code</h2>
+
+<div>Signal: <span id="signal"></span></div>
+<div>Text: <span id="output"></span></div>
+
+<script>
+
+const MORSE = {
+".-":"A","-...":"B","-.-.":"C","-..":"D",".":"E","..-.":"F",
+"--.":"G","....":"H","..":"I",".---":"J","-.-":"K",".-..":"L",
+"--":"M","-.":"N","---":"O",".--.":"P","--.-":"Q",".-.":"R",
+"...":"S","-":"T","..-":"U","...-":"V",".--":"W","-..-":"X",
+"-.--":"Y","--..":"Z"
+};
+  
+let startTime = 0;
+let buffer = "";
+let letterTimer;
+let wordTimer;
+
+const signal = document.getElementById("signal");
+const output = document.getElementById("output");
+
+document.addEventListener("keydown", (e) => {
+  if (e.code !== "Space" || e.repeat) return;
+
+  startTime = Date.now();
+});
+
+document.addEventListener("keyup", (e) => {
+  if (e.code !== "Space") return;
+
+  const duration = Date.now() - startTime;
+
+  if (duration < 200) {
+    buffer += ".";
+  } else {
+    buffer += "-";
+  }
+
+  signal.textContent = buffer;
+
+  clearTimeout(letterTimer);
+  clearTimeout(wordTimer);
+
+  letterTimer = setTimeout(() => {
+    const letter = MORSE[buffer] || "?";
+    output.textContent += letter;
+    buffer = "";
+    signal.textContent = "";
+  }, 500);
+
+  wordTimer = setTimeout(() => {
+    output.textContent += " ";
+  }, 1500);
+});
+
+</script>
+</html>

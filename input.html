@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>morse code</title>
+    <style>
+      @import url(main.css);
+
+      body {
+        font-family: monospace;
+        background: #111;
+      }
+    </style>
+    <title>Morse Code Input</title>
+  </head>
+
+  <body>
+    <h1>Morse Code Input</h1>
+
+    <div class="panel">
+      <div class="label">Current Signal</div>
+      <div id="signal" class="value"></div>
+    </div>
+
+    <div class="panel">
+      <div class="label">Decoded Text</div>
+      <div id="output" class="value"></div>
+    </div>
+
+    <button id="clear">Clear</button>
+
+    <script>
+      //////////////////////////
+      // Morse Dictionary
+      //////////////////////////
+
+      const MORSE = {
+        ".-": "A",
+        "-...": "B",
+        "-.-.": "C",
+        "-..": "D",
+        ".": "E",
+        "..-.": "F",
+        "--.": "G",
+        "....": "H",
+        "..": "I",
+        ".---": "J",
+        "-.-": "K",
+        ".-..": "L",
+        "--": "M",
+        "-.": "N",
+        "---": "O",
+        ".--.": "P",
+        "--.-": "Q",
+        ".-.": "R",
+        "...": "S",
+        "-": "T",
+        "..-": "U",
+        "...-": "V",
+        ".--": "W",
+        "-..-": "X",
+        "-.--": "Y",
+        "--..": "Z",
+
+        ".----": "1",
+        "..---": "2",
+        "...--": "3",
+        "....-": "4",
+        ".....": "5",
+        "-....": "6",
+        "--...": "7",
+        "---..": "8",
+        "----.": "9",
+        "-----": "0",
+      };
+
+      //////////////////////////
+      // Timing Settings
+      //////////////////////////
+
+      const DOT_THRESHOLD = 180;
+      const LETTER_GAP = 500;
+      const WORD_GAP = 1500;
+
+      //////////////////////////
+      // State
+      //////////////////////////
+
+      let startTime = 0;
+      let buffer = "";
+
+      let letterTimer = null;
+      let wordTimer = null;
+
+      //////////////////////////
+      // UI
+      //////////////////////////
+
+      const signalEl = document.getElementById("signal");
+      const outputEl = document.getElementById("output");
+      const clearBtn = document.getElementById("clear");
+
+      //////////////////////////
+      // Audio Setup
+      //////////////////////////
+
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+      let oscillator = null;
+
+      function startBeep() {
+        oscillator = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
+        oscillator.type = "sine";
+        oscillator.frequency.value = 600;
+
+        oscillator.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        gain.gain.value = 0.2;
+
+        oscillator.start();
+      }
+
+      function stopBeep() {
+        if (oscillator) {
+          oscillator.stop();
+          oscillator.disconnect();
+          oscillator = null;
+        }
+      }
+
+      //////////////////////////
+      // Decode Letter
+      //////////////////////////
+
+      function commitLetter() {
+        if (!buffer) return;
+
+        const letter = MORSE[buffer] || "?";
+
+        outputEl.textContent += letter;
+
+        buffer = "";
+        signalEl.textContent = "";
+      }
+
+      //////////////////////////
+      // Key Events
+      //////////////////////////
+
+      document.addEventListener("keydown", (e) => {
+        if (e.code === "Space") {
+          if (e.repeat) return;
+
+          startTime = Date.now();
+
+          startBeep();
+        }
+
+        if (e.code === "Backspace") {
+          e.preventDefault();
+
+          outputEl.textContent = outputEl.textContent.slice(0, -1);
+        }
+      });
+
+      document.addEventListener("keyup", (e) => {
+        if (e.code !== "Space") return;
+
+        stopBeep();
+
+        const duration = Date.now() - startTime;
+
+        if (duration < DOT_THRESHOLD) {
+          buffer += ".";
+        } else {
+          buffer += "-";
+        }
+
+        signalEl.textContent = buffer;
+
+        clearTimeout(letterTimer);
+        clearTimeout(wordTimer);
+
+        letterTimer = setTimeout(() => {
+          commitLetter();
+        }, LETTER_GAP);
+
+        wordTimer = setTimeout(() => {
+          commitLetter();
+          outputEl.textContent += " ";
+        }, WORD_GAP);
+      });
+
+      //////////////////////////
+      // Clear Button
+      //////////////////////////
+
+      clearBtn.onclick = () => {
+        buffer = "";
+        signalEl.textContent = "";
+        outputEl.textContent = "";
+      };
+
+      //////////////////////////
+      // Help Message
+      //////////////////////////
+
+      console.log(
+        `
+Morse Input Controls
+
+SPACE = input signal
+short press = dot
+long press = dash
+
+pause = next letter
+long pause = space
+
+Backspace = delete
+`,
+      );
+    </script>
+  </body>
+</html>

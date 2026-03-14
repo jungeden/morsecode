@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <title>Morse Input Quiz</title>
+
+    <!-- <title>Morse Learning WebApp</title> -->
+    <style>
+      body {
+        font-family: monospace;
+        background: #111;
+        color: white;
+        padding: 30px;
+      }
+      .panel {
+        background: #222;
+        padding: 20px;
+        margin-bottom: 20px;
+        border-radius: 10px;
+      }
+      button {
+        padding: 8px 14px;
+        margin: 5px;
+      }
+      .correct {
+        color: lime;
+      }
+      .wrong {
+        color: red;
+      }
+      .hidden {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Morse Learning WebApp</h1>
+
+    <div class="panel" id="startPanel">
+      <label for="difficulty"> Difficulty:</label>
+      <select id="difficulty">
+        <option value="easy">Easy</option>
+        <option value="normal">Normal</option>
+        <option value="word">Word</option>
+        <option value="koch">Koch Method</option>
+      </select>
+      <button id="startBtn">Start Quiz</button>
+    </div>
+
+    <div class="panel hidden" id="quizPanel">
+      <div>Question <span id="qIndex">1</span> / 10</div>
+      <h2 id="question">A</h2>
+      <div>Current Input: <span id="currentMorse"></span></div>
+      <div>Interpretation: <span id="previewText"></span></div>
+      <p>Use Spacebar: short(dot) / long(dash). Enter to submit.</p>
+    </div>
+    <button id="weakPractice">Practice Weak Letters</button>
+    <div class="panel" id="resultPanel"></div>
+    <div class="panel" id="wrongStatsPanel"></div>
+    <div class="panel" id="rankingPanel"></div>
+
+    <script>
+      // =====================
+      // Morse dictionary
+      // =====================
+      const TEXT_TO_MORSE = {
+        A: ".-",
+        B: "-...",
+        C: "-.-.",
+        D: "-..",
+        E: ".",
+        F: "..-.",
+        G: "--.",
+        H: "....",
+        I: "..",
+        J: ".---",
+        K: "-.-",
+        L: ".-..",
+        M: "--",
+        N: "-.",
+        O: "---",
+        P: ".--.",
+        Q: "--.-",
+        R: ".-.",
+        S: "...",
+        T: "-",
+        U: "..-",
+        V: "...-",
+        W: ".--",
+        X: "-..-",
+        Y: "-.--",
+        Z: "--..",
+      };
+      const KOCH_SEQUENCE = [
+        "K",
+        "M",
+        "R",
+        "S",
+        "U",
+        "A",
+        "P",
+        "T",
+        "L",
+        "O",
+        "W",
+        "I",
+        ".",
+        "N",
+        "J",
+        "E",
+        "F",
+        "0",
+        "Y",
+        "V",
+        "G",
+        "5",
+        "/",
+        "Q",
+        "9",
+        "Z",
+        "H",
+        "3",
+        "8",
+        "B",
+        "?",
+        "4",
+        "2",
+        "7",
+        "C",
+        "1",
+        "D",
+        "6",
+        "X",
+      ];
+      const LEVELS = {
+        easy: ["E", "T", "A", "N", "I", "M"],
+        normal: Object.keys(TEXT_TO_MORSE),
+        word: ["SOS", "HELLO", "TEST", "CODE", "RADIO", "MORSE"],
+      };
+
+      // =====================
+      // State
+      // =====================
+      let kochLevel = 2;
+      let questions = [],
+        results = [],
+        wrongStats = {},
+        index = 0,
+        currentInput = "";
+      let pressStartTime = 0,
+        lastKeyTime = 0;
+      const dotThreshold = 200,
+        letterGap = 500;
+      const currentMorse = document.getElementById("currentMorse");
+      const previewText = document.getElementById("previewText");
+      const questionElem = document.getElementById("question");
+      const qIndex = document.getElementById("qIndex");
+      const resultPanel = document.getElementById("resultPanel");
+      const quizPanel = document.getElementById("quizPanel");
+      const rankingPanel = document.getElementById("rankingPanel");
+      const startPanel = document.getElementById("startPanel");
+      const difficulty = document.getElementById("difficulty");
+
+      // =====================
+      // Audio beep
+      // =====================
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      let osc, gain;
+      function startBeep() {
+        osc = audioCtx.createOscillator();
+        gain = audioCtx.createGain();
+        osc.frequency.value = 600;
+        gain.gain.value = 0.2;
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+      }
+      function stopBeep() {
+        if (osc) osc.stop();
+      }
+
+      // =====================
+      // Morse → Text
+      // =====================
+      function morseToText(morse) {
+        return morse
+          .split(" ")
+          .map((m) => {
+            for (const [k, v] of Object.entries(TEXT_TO_MORSE)) {
+              if (v === m) return k;
+            }
+            return "?";
+          })
+          .join("");
+      }
+      document.getElementById("weakPractice").onclick = function () {
+        let stats =
+          JSON.parse(localStorage.getItem("morse_wrong_stats_writing")) || {};
+
+        let sorted = Object.entries(stats)
+          .sort((a, b) => b[1].total - a[1].total)
+          .slice(0, 6)
+          .map((x) => x[0]);
+
+        if (sorted.length === 0) {
+          alert("No weak letters yet.");
+          return;
+        }
+
+        questions = [];
+
+        for (let i = 0; i < 10; i++)
+          questions.push(sorted[Math.floor(Math.random() * sorted.length)]);
+
+        index = 0;
+        results = [];
+
+        startPanel.classList.add("hidden");
+        quizPanel.classList.remove("hidden");
+
+        nextQuestion();
+      };
+      // =====================
+      // Generate questions
+      // =====================
+      //   function generateQuestions() {
+      //     const pool = LEVELS[difficulty.value];
+      //     questions = [];
+      //     for (let i = 0; i < 10; i++)
+      //       questions.push(pool[Math.floor(Math.random() * pool.length)]);
+      //     index = 0;
+      //     results = [];
+      //     wrongStats = {};
+      //   }
+      function generateQuestions() {
+        if (difficulty.value === "koch") {
+          const pool = KOCH_SEQUENCE.slice(0, kochLevel);
+
+          questions = [];
+
+          for (let i = 0; i < 10; i++)
+            questions.push(pool[Math.floor(Math.random() * pool.length)]);
+        } else {
+          const pool = LEVELS[difficulty.value];
+
+          questions = [];
+
+          for (let i = 0; i < 10; i++)
+            questions.push(pool[Math.floor(Math.random() * pool.length)]);
+        }
+      }
+      // if (score >= 9 && difficulty.value === "koch") {
+      //   kochLevel++;
+      // }
+      function nextQuestion() {
+        if (index >= questions.length) {
+          showResult();
+          return;
+        }
+        const q = questions[index];
+        questionElem.textContent = q;
+        qIndex.textContent = index + 1;
+        currentInput = "";
+        currentMorse.textContent = "";
+        previewText.textContent = "";
+        lastKeyTime = 0;
+      }
+
+      // =====================
+      // Key events for Morse input
+      // =====================
+      document.addEventListener("keydown", (e) => {
+        if (e.code === "Space" && pressStartTime === 0) {
+          e.preventDefault();
+          pressStartTime = Date.now();
+          startBeep();
+        }
+      });
+      document.addEventListener("keyup", (e) => {
+        if (e.code === "Space" && pressStartTime > 0) {
+          stopBeep();
+          const duration = Date.now() - pressStartTime;
+          pressStartTime = 0;
+          if (duration < dotThreshold) currentInput += ".";
+          else currentInput += "-";
+          const now = Date.now();
+          if (lastKeyTime > 0 && now - lastKeyTime > letterGap)
+            currentInput += " ";
+          lastKeyTime = now;
+          currentMorse.textContent = currentInput;
+          previewText.textContent = morseToText(currentInput.trim());
+        }
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") submitAnswer();
+      });
+
+      // =====================
+      // Submit
+      // =====================
+      //   function submitAnswer() {
+      //     const userText = morseToText(currentInput.trim());
+      //     const correctText = questions[index];
+      //     const ok = userText === correctText;
+      //     results.push({ question: correctText, user: userText, ok: ok });
+      //     if (!ok)
+      //       wrongStats[correctText] = (wrongStats[correctText] || 0) + 1;
+      //     index++;
+      //     if (index >= questions.length) showResult();
+      //     else nextQuestion();
+      //     currentInput = "";
+      //     currentMorse.textContent = "";
+      //     previewText.textContent = "";
+      //   }
+      function submitAnswer() {
+        const userText = morseToText(currentInput.trim());
+        const correctText = questions[index];
+
+        const ok = userText === correctText;
+
+        results.push({
+          question: correctText,
+          user: userText,
+          correct: ok,
+        });
+
+        if (!ok) updateWrongStats(correctText, userText);
+
+        index++;
+
+        if (index >= questions.length) showResult();
+        else nextQuestion();
+
+        currentInput = "";
+        currentMorse.textContent = "";
+        previewText.textContent = "";
+      }
+
+      // =====================
+      // Show results
+      // =====================
+      //   function showResult() {
+      //     quizPanel.classList.add("hidden");
+      //     let score = results.filter((r) => r.ok).length;
+      //     let html = `<h2>Score ${score} / ${results.length}</h2>`;
+      //     results.forEach((r, i) => {
+      //       html += `<div class="${r.ok ? "correct" : "wrong"}">${i + 1}. ${r.question} | Your: ${r.user || "-"} | Ans: ${r.question}</div>`;
+      //     });
+      //     html += "<hr><h3>Wrong Statistics</h3>";
+      //     Object.entries(wrongStats)
+      //       .sort((a, b) => b[1] - a[1])
+      //       .forEach(([k, v]) => {
+      //         html += `<div>${k} : ${v}</div>`;
+      //       });
+      //     resultPanel.innerHTML = html;
+      //     saveRanking(score);
+      //     renderRanking();
+      //   }
+      function showResult() {
+        quizPanel.classList.add("hidden");
+
+        let score = results.filter((r) => r.correct).length;
+
+        saveRanking(score);
+
+        let html = `<h2>Score ${score} / ${results.length}</h2>`;
+
+        results.forEach((r, i) => {
+          html += `<div class="${r.correct ? "correct" : "wrong"}">
+      ${i + 1}. Q:${r.question} |
+      Your:${r.user || "-"} |
+      Ans:${r.question}
+    </div>`;
+        });
+
+        resultPanel.innerHTML = html;
+
+        renderRanking();
+        renderWrongStats();
+      }
+
+      // =====================
+      // Ranking
+      // =====================
+      //   function saveRanking(score) {
+      //     let rank = JSON.parse(localStorage.getItem("morse_rank")) || [];
+      //     rank.push({ score: score, date: new Date().toLocaleDateString(), time: Date().toLocaleTimeString(), });
+      //     rank.sort((a, b) => b.score - a.score);
+      //     rank = rank.slice(0, 10);
+      //     localStorage.setItem("morse_rank", JSON.stringify(rank));
+      //   }
+      function saveRanking(score) {
+        const level = difficulty.value;
+
+        let allRanking =
+          JSON.parse(localStorage.getItem("morse_rank_writing")) || {};
+
+        if (!allRanking[level]) allRanking[level] = [];
+
+        const attemptId = allRanking[level].length + 1;
+
+        allRanking[level].push({
+          attemptId,
+          score,
+          date: new Date().toLocaleDateString(),
+          time: new Date().toLocaleTimeString(),
+        });
+
+        allRanking[level].sort((a, b) => b.score - a.score);
+
+        allRanking[level] = allRanking[level].slice(0, 10);
+
+        localStorage.setItem("morse_rank_writing", JSON.stringify(allRanking));
+      }
+      //   function renderRanking() {
+      //     let rank = JSON.parse(localStorage.getItem("morse_rank")) || [];
+      //     let html = "<h3>Top 10 Ranking</h3>";
+      //     rank.forEach((r, i) => {
+      //       html += `<div>${i + 1}. ${r.score} pts (${r.date} ${r.time})</div>`;
+      //     });
+      //     rankingPanel.innerHTML = html;
+      //   }
+      function renderRanking() {
+        let allRanking =
+          JSON.parse(localStorage.getItem("morse_rank_writing")) || {};
+
+        const level = difficulty.value;
+        const ranking = allRanking[level] || [];
+
+        let html = `<h2>${level.toUpperCase()} Writing Ranking</h2>`;
+
+        ranking.forEach((r, i) => {
+          html += `<div>
+      ${i + 1}. Attempt #${r.attemptId} :
+      ${r.score} pts
+      (${r.date} ${r.time})
+    </div>`;
+        });
+
+        rankingPanel.innerHTML = html;
+      }
+
+      // =====================
+      // Start quiz
+      // =====================
+      document.getElementById("startBtn").onclick = function () {
+        generateQuestions();
+        startPanel.classList.add("hidden");
+        quizPanel.classList.remove("hidden");
+        nextQuestion();
+        renderRanking();
+      };
+
+      function updateWrongStats(question, userAnswer) {
+        let stats =
+          JSON.parse(localStorage.getItem("morse_wrong_stats_writing")) || {};
+
+        if (!stats[question]) stats[question] = { total: 0, mistakes: {} };
+
+        stats[question].total += 1;
+
+        if (userAnswer)
+          stats[question].mistakes[userAnswer] =
+            (stats[question].mistakes[userAnswer] || 0) + 1;
+
+        localStorage.setItem(
+          "morse_wrong_stats_writing",
+          JSON.stringify(stats),
+        );
+      }
+      function renderWrongStats() {
+        let stats =
+          JSON.parse(localStorage.getItem("morse_wrong_stats_writing")) || {};
+
+        let sorted = Object.entries(stats).sort(
+          (a, b) => b[1].total - a[1].total,
+        );
+
+        let html = "<h2>Most Confused Letters/Words</h2>";
+
+        sorted.forEach(([question, data]) => {
+          let mostConfused = Object.entries(data.mistakes).sort(
+            (a, b) => b[1] - a[1],
+          )[0];
+
+          html += `<div>
+      ${question} : ${data.total} times 
+      ${
+        mostConfused
+          ? `(Most confused with: ${mostConfused[0]} ${mostConfused[1]} times)`
+          : ""
+      }
+    </div>`;
+        });
+
+        document.getElementById("wrongStatsPanel").innerHTML = html;
+      }
+    </script>
+  </body>
+</html>
